@@ -4,6 +4,7 @@ mod tokenizer;
 
 use executor::execute;
 use history::{append_history, load_history, History};
+use std::env;
 use std::io::{self, Read, Write};
 use std::os::unix::io::RawFd;
 use termios::{tcsetattr, Termios, ECHO, ICANON, TCSANOW};
@@ -47,11 +48,13 @@ fn main() -> io::Result<()> {
 
 fn redraw_line(buf: &[u8]) -> io::Result<()> {
     print!("\r\x1b[2K");
+    print_prompt()?;
     io::stdout().write_all(buf)?;
     io::stdout().flush()
 }
 
 fn input_loop(original_term: &Termios, history: &mut History) -> io::Result<bool> {
+    print_prompt()?;
     let mut buffer: Vec<u8> = Vec::new();
     let mut input_buf = [0u8; 4];
 
@@ -114,4 +117,28 @@ fn input_loop(original_term: &Termios, history: &mut History) -> io::Result<bool
             }
         }
     }
+}
+
+fn print_prompt() -> io::Result<()> {
+    let user = env::var("USER").unwrap_or_else(|_| "user".to_string());
+    let cwd = env::current_dir()?;
+    let path = cwd.to_string_lossy().to_string();
+
+    let display_path = if let Some(home) = dirs::home_dir() {
+        let home_str = home.to_string_lossy().to_string();
+        if path.starts_with(&home_str) {
+            path.replacen(&home_str, "~", 1)
+        } else {
+            path
+        }
+    } else {
+        path
+    };
+
+    print!(
+        "\r\x1b[32m{}\x1b[0m \x1b[34m{}\x1b[0m > ",
+        user, display_path
+    );
+    io::stdout().flush()?;
+    Ok(())
 }
